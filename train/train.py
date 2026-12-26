@@ -1,5 +1,7 @@
 import argparse
 import logging
+import os
+from inspect import signature
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -107,7 +109,8 @@ def tokenize_example(
 	full_input_ids = tokenizer.apply_chat_template(
 		messages, 
 		tokenize=True, 
-		add_generation_prompt=False
+		add_generation_prompt=False,
+		return_dict=False
 	)
 
 	# 2. Truncate if necessary
@@ -120,6 +123,9 @@ def tokenize_example(
 	# 4. Iteratively find user/assistant boundaries to set labels
 	current_len = 0
 	for i, msg in enumerate(messages):
+		# Some templates require a user turn and cannot render a system-only prefix.
+		if i == 0 and msg["role"] == "system" and len(messages) > 1 and messages[1]["role"] == "user":
+			continue
 		# If we already exceeded max_length, break
 		if current_len >= len(full_input_ids):
 			break
@@ -128,7 +134,8 @@ def tokenize_example(
 		prefix_ids = tokenizer.apply_chat_template(
 			messages[:i+1], 
 			tokenize=True, 
-			add_generation_prompt=False
+			add_generation_prompt=False,
+			return_dict=False
 		)
 		
 		next_len = len(prefix_ids)
@@ -154,6 +161,17 @@ def tokenize_example(
 		"attention_mask": [1] * len(full_input_ids)
 	}
 
+def restore_qwen35_keys(model, state_dict, prefix, *args):
+	# Trainer reloads the best checkpoint without from_pretrained's Qwen3.5 prefix conversion.
+	if prefix or not any(key.startswith("model.language_model.") for key in state_dict):
+		return
+	for key in list(state_dict):
+		if key.startswith("model.language_model."):
+			state_dict[key.replace("model.language_model.", "model.", 1)] = state_dict.pop(key)
+	if model.config.tie_word_embeddings:
+		state_dict.setdefault("lm_head.weight", state_dict["model.embed_tokens.weight"])
+	if state_dict.keys() != model.state_dict().keys():
+		raise RuntimeError("Qwen3.5 checkpoint keys do not match the training model")
 
 def main():
 	args = parse_args()
@@ -252,6 +270,21 @@ def main():
 		model.gradient_checkpointing_enable()
 		model.config.use_cache = False
 
+	# Transformers 5 moved warmup ratios into warmup_steps and TensorBoard
+	# output into an environment variable. Keep the same run settings on 4.x.
+	training_parameters = signature(TrainingArguments).parameters
+	version_options = {}
+	if "warmup_ratio" in training_parameters:
+		version_options["warmup_ratio"] = args.warmup_ratio
+	else:
+		version_options["warmup_steps"] = args.warmup_ratio
+	if "logging_dir" in training_parameters:
+		version_options["logging_dir"] = args.logging_dir
+	elif args.logging_dir:
+		os.environ["TENSORBOARD_LOGGING_DIR"] = args.logging_dir
+	if "overwrite_output_dir" in training_parameters:
+		version_options["overwrite_output_dir"] = True
+
 	training_args = TrainingArguments(
 		output_dir=args.output_dir,
 		per_device_train_batch_size=args.per_device_train_batch_size,
@@ -260,7 +293,6 @@ def main():
 		num_train_epochs=args.num_train_epochs,
 		learning_rate=args.learning_rate,
 		weight_decay=args.weight_decay,
-		warmup_ratio=args.warmup_ratio,
 		logging_steps=args.logging_steps,
 		save_steps=args.save_steps,
 		eval_steps=args.eval_steps if tokenized_eval is not None else None,
@@ -274,8 +306,7 @@ def main():
 		report_to=["tensorboard"],
 		load_best_model_at_end=args.load_best_model_at_end if hasattr(args, "load_best_model_at_end") else False,
 		save_only_model=True,
-		overwrite_output_dir=True,
-		logging_dir=args.logging_dir
+		**version_options,
 	)
 
 	data_collator = DataCollatorForSeq2Seq(
@@ -297,6 +328,8 @@ def main():
 		callbacks=callbacks,
 	)
 
+	if training_args.load_best_model_at_end and model.config.model_type == "qwen3_5_text":
+		model.register_load_state_dict_pre_hook(restore_qwen35_keys)
 	trainer.train()
 	if args.save_as_bf16:
 		if torch.cuda.is_available() and torch.cuda.is_bf16_supported():

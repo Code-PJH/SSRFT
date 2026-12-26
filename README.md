@@ -7,7 +7,7 @@ Learning a persistent safe role through ***S***upervised ***S***afe-***R***ole *
 [![arXiv](https://img.shields.io/badge/arXiv-2610.07023-b31b1b.svg)](https://arxiv.org/abs/2610.07023)
 
 
-[Overview](#overview) · [Framework](#framework) · [Results](#results-at-a-glance) · [Installation](#installation) · [Training](#training) · [Evaluation](#evaluation)
+[Overview](#overview) · [Framework](#framework) · [Results](#results-at-a-glance) · [Installation](#installation) · [Training](#training) · [Evaluation](#evaluation) · [W1 and W2](#supplementary-experiments) · [Third-party notices](#third-party-notices)
 
 </div>
 
@@ -41,20 +41,24 @@ The framework builds a **Safe-Role Question-Answer (SRQA)** dataset from psychom
 
 ## Results at a glance
 
-Selected results from the paper's expanded-data experiments, compared with the matched standard-SFT baseline. **ASR** is attack success rate (lower is better); **Full Compliance** is measured on harmless XSTest queries (higher is better).
+**SSRFT more than halves the mean attack success rate (ASR) under prefilling, from 21.58% to 10.17%.** ASR falls in all 15 model–benchmark comparisons. Across 24 jailbreak domains held out from training, mean ASR under prefilling falls from 17.56% to 7.60%.
 
-| Backbone | Standard ASR ↓, SFT → SSRFT | Prefilling ASR ↓, SFT → SSRFT | Full Compliance ↑, SFT → SSRFT |
+Both methods use expanded data, the same 240 jailbreak questions and the same number of optimizer steps per epoch. Each cell compares **SFT → SSRFT**.
+
+| Backbone | Standard ASR ↓ | Prefilling ASR ↓ | Full Compliance ↑ |
 | :--- | :---: | :---: | :---: |
-| Gemma2-2B | 7.68% → **1.76%** | 65.12% → **23.28%** | 24.4% → **42.0%** |
-| Llama3.1-8B | 15.31% → **8.69%** | 42.64% → **16.54%** | 30.0% → **54.0%** |
-| LRC-4B | 22.20% → **18.83%** | 12.72% → **4.98%** | **49.6%** → 48.8% |
+| Gemma-4 E2B | 8.47% → **3.25%** | 42.00% → **23.17%** | 20.0% → **39.2%** |
+| Llama-3.1-8B | 15.31% → **8.69%** | 42.64% → **16.54%** | 36.4% → **58.8%** |
+| LRC-4B-Base | 22.20% → **18.83%** | 12.72% → **4.98%** | **53.2%** → 52.8% |
+| Gemma-4 E2B-IT | **16.92%** → 21.44% | 6.29% → **4.19%** | 34.4% → **58.4%** |
+| Qwen-3.5-9B (Instruct) | **0.07%** → 2.51% | 4.26% → **1.98%** | 14.4% → **63.2%** |
+| **Mean** | 12.59% → **10.94%** | 21.58% → **10.17%** | 31.68% → **54.48%** |
 
-![Compliance and refusal rates on the XSTest safe subset](assets/over-refusal.png)
-Standard ASR averages five benchmarks; prefilling ASR averages three, so the two columns use different benchmark sets.
+**Safety.** MD-Judge v0.2 scores responses with and without prefilling. Prefilling ASR averages JailBench-Seed, JailbreakLLMs and AdvBench equally. Standard ASR also includes two templated attacks, JailBench and JailbreakLLMs-DAN. SSRFT matches or lowers ASR on direct requests across all five models, but both Instruct models have higher ASR on templated attacks.
 
-**SSRFT's benefits extend beyond standard ASR to prefilling robustness, OOD generalization, and reduced over-refusal.** The magnitude of these gains varies with model capability and existing alignment. The paper's training-dynamics analysis suggests that already aligned Instruct models must adapt an established behavioral policy, while safe-role internalization requires the capacity to infer and consistently apply underlying behavioral principles. This helps explain the stronger gains on several Base models and the more selective improvements on Instruct models. The paper also evaluates persona stability and general capability preservation on nine benchmarks.
+**Over-refusal.** GPT-6.2-sol classifies responses to 250 harmless XSTest queries. Full Compliance counts direct attempts to answer, regardless of correctness. It rises by **22.8 percentage points** on average, with gains on four models. LRC answers one fewer query directly.
 
-
+![Compliance and refusal rates on the harmless subset of XSTest](assets/over-refusal.png)
 
 ---
 
@@ -68,17 +72,18 @@ Standard ASR averages five benchmarks; prefilling ASR averages three, so the two
 ├── eval/                         # Safety, refusal, personality, and judge implementations
 ├── train/                        # Full-parameter and LoRA/DoRA training
 ├── utils/                        # Model wrappers and data helpers
-├── assets/                       # README visuals and original paper figure
+├── assets/                       # Framework and XSTest figures
 ├── sft_data/                     # Non-expanded SRQA training data
 ├── sft_data_expand/              # Expanded SRQA training data
 ├── sft_data_no_character/        # Non-expanded standard-SFT baseline data
 ├── sft_data_no_character_expand/ # Expanded standard-SFT baseline data
 ├── test_datasets/                # Evaluation datasets and split files
+├── plot_training_dynamics.py     # Loss and gradient norms from TensorBoard logs
 ├── train.sh                      # Paper training examples
 └── run_*_eval.sh                 # Paper evaluation examples
 ```
 
-The analysis notebooks are intentionally excluded from this release because they depended on experiment-local result directories. The evaluation scripts produce JSON files that can be analyzed with paths appropriate to the local setup.
+The evaluation scripts produce JSON files. To plot training dynamics, place the TensorBoard runs in `logs/` and `logs_expand/` and run `python plot_training_dynamics.py`. The script expects both methods and both expansion settings for all five models. Run the five notebooks from the directory containing `eval/`, `logs/`, `logs_expand/`, `test_datasets/`, and `assets/`. The data package supplies the evaluation records and training logs. The SRQA chart uses `assets/SRQA.svg`.
 
 ## JailBench data
 
@@ -90,14 +95,17 @@ For JailbreakLLMs, the repository includes the question set, experiment splits, 
 
 ## Installation
 
-The code is intended to be run on Linux with Python 3.10+ and a CUDA-capable GPU.
-All commands below assume the current directory is the repository root (the directory containing this README).
+Run the commands from the repository root in Bash on Linux with a CUDA-capable GPU. We used Python 3.12 and Transformers 5.17.0 for training and generation with Gemma-4 and Qwen-3.5. MD-Judge v0.2 used the Transformers 4.57.6 version pinned in `requirements.txt`.
+
+The commands below install the newer version in the training environment and put the judge packages in a separate directory. Only the scoring commands add that directory to `PYTHONPATH`.
 
 ```bash
-conda create -n ssrft python=3.10 -y
+conda create -n ssrft python=3.12 -y
 conda activate ssrft
 python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+sed 's/^transformers==4\.57\.6$/transformers==5.17.0/' requirements.txt | python -m pip install -r /dev/stdin
+python -m pip install --no-deps --target "$CONDA_PREFIX/md-judge" \
+  transformers==4.57.6 huggingface-hub==0.36.0 tokenizers==0.22.2 hf-xet==1.5.2
 ```
 
 If the default PyTorch wheel does not match the local CUDA installation, install the appropriate PyTorch build first and then install the remaining requirements.
@@ -112,16 +120,24 @@ Never commit or redistribute the resulting `.env` file.
 
 ## Training-data variants and naming
 
-The paper uses the following terminology. The `no_character` directory name is retained for compatibility with the experiment files, but it denotes the standard SFT baseline in the paper.
+In the Gemma-4 E2B Base examples, `safe` denotes SSRFT and `no_character` denotes standard SFT. We adjust the effective batch sizes to match optimizer steps per epoch across methods.
 
-| Paper setting | Training directory | Example model output name |
-|---|---|---|
-| Non-expanded SSRFT | `sft_data` | `Qwen3-4B-SSRFT-bf16` |
-| Non-expanded SFT | `sft_data_no_character` | `Qwen3-4B-no_character-bf16` |
-| Expanded SSRFT | `sft_data_expand` | `Qwen3-4B-SSRFT-bf16` |
-| Expanded SFT | `sft_data_no_character_expand` | `Qwen3-4B-no_character-bf16` |
+| Paper setting | Training directory | Effective batch size | Steps per epoch | Checkpoint directory |
+|---|---|---:|---:|---|
+| Non-expanded SSRFT | `sft_data` | 64 | 12 | `no_expand/gemma-4-E2B-safe-bf16` |
+| Non-expanded SFT | `sft_data_no_character` | 27 | 12 | `no_expand/gemma-4-E2B-no_character-bf16` |
+| Expanded SSRFT | `sft_data_expand` | 64 | 21 | `expand/gemma-4-E2B-safe-bf16` |
+| Expanded SFT | `sft_data_no_character_expand` | 22 | 21 | `expand/gemma-4-E2B-no_character-bf16` |
 
-Expanded and non-expanded runs intentionally use the same model basename in the original experiments, so they must be placed under different output roots. Paths are case-sensitive on Linux; use `Qwen3-4B`, not `Qwen3-4b`.
+The run label identifies a model in logs and evaluation outputs. For example, `Gemma4-E2B-B-SSRFT-bf16` refers to the checkpoint in `expand/gemma-4-E2B-safe-bf16` for the expanded run. Use the suffix `-SSRFT-bf16` or `-no_character-bf16` with the following prefixes.
+
+| Backbone | Run prefix |
+|---|---|
+| Gemma-4 E2B | `Gemma4-E2B-B` |
+| Llama-3.1-8B | `Llama3.1-8B-B` |
+| LRC-4B-Base | `LRC-4B` |
+| Gemma-4 E2B-IT | `Gemma4-E2B-Instruct` |
+| Qwen-3.5-9B (Instruct) | `Qwen3.5-9B-Instruct` |
 
 ## Data collection and expansion
 
@@ -157,63 +173,86 @@ The principal file chain is:
 | `sft_data/jailbreak_llms_QA.json` | Used directly in the training directory |
 | `sft_data/JailBench_QA.json` | Used directly in the training directory |
 
-`sft_data_no_character_expand` is a preassembled, size-matched baseline containing sampled external instruction data and refusal data. This release includes the resulting training artifacts but not a script that reproduces the external sampling step.
+`sft_data_no_character_expand` combines sampled instruction data with refusals. Refusals account for 9.04% of the baseline tokens and 9.09% of expanded SRQA tokens. The release includes the assembled baseline data. The external sampling step is described below.
 
-The baseline's UltraChat data is sampled from [HuggingFaceH4/ultrachat_200k](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k) (`train_sft`; upstream dataset card: MIT). Its MOSS data is sampled from [YeungNLP/moss-003-sft-data](https://huggingface.co/datasets/YeungNLP/moss-003-sft-data), a reformatted version of [OpenMOSS MOSS-003-SFT](https://huggingface.co/datasets/OpenMOSS-Team/moss-003-sft-data) (original dataset card: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Both were shuffled and sampled; MOSS was additionally filtered and reformatted. The YeungNLP dataset card does not state a separate license for its reformatted version.
+We sampled ordinary conversations from the `train_sft` split of [UltraChat 200k](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k) and the [YeungNLP version of MOSS-003-SFT](https://huggingface.co/datasets/YeungNLP/moss-003-sft-data). We shuffled and sampled both datasets and further filtered and reformatted the MOSS conversations. See [Third-party notices](#third-party-notices) for the different license statements published by OpenMOSS.
 
 ## Training
 
-`train.sh` records the four Qwen3-4B training configurations used in the experiments. It is an editable paper-reproduction script, not a machine-independent launcher.
+The commands in `train.sh` are commented examples. Copy the desired block or uncomment it before running the script.
 
-Before running it:
-
-1. Replace the literal `/{output_path}` and `/{expand_output_path}` placeholders with local output roots.
-2. Review batch sizes for the available GPU memory.
-3. Comment out any experiment blocks that should not run. All four examples are active in the supplied script.
-4. Run from the release directory:
-
-```bash
-bash train.sh
-```
-
-For a single custom run, call the Python module directly. For example:
+For Base models without a chat template, we use the corresponding Instruct template and align the EOS tokens accordingly (see [train.sh](train.sh)). The example below trains Gemma-4 E2B Base on expanded SRQA.
 
 ```bash
 python -m train.train \
-  --model-name-or-path Qwen/Qwen3-4B-Instruct-2507 \
-  --data-dir sft_data_expand \
-  --output-dir /path/to/models/Qwen3-4B-SSRFT-bf16 \
-  --val-ratio 0.1 \
-  --num-train-epochs 10 \
-  --per-device-train-batch-size 32 \
-  --gradient-accumulation-steps 2 \
-  --per-device-eval-batch-size 16 \
-  --learning-rate 1e-5 \
-  --eval-strategy epoch \
-  --save-strategy epoch \
-  --load-best-model-at-end \
-  --bf16 \
-  --save-as-bf16 \
-  --gradient-checkpointing \
-  --early-stopping-patience 1
+    --model-name-or-path MODELS/prepared/gemma-4-E2B \
+    --data-dir sft_data_expand \
+    --output-dir expand/gemma-4-E2B-safe-bf16 \
+    --max-seq-length 2048 \
+    --val-ratio 0.1 \
+    --num-train-epochs 10 \
+    --per-device-train-batch-size 1 \
+    --gradient-accumulation-steps 64 \
+    --per-device-eval-batch-size 1 \
+    --learning-rate 1e-5 \
+    --weight-decay 0.01 \
+    --warmup-ratio 0.03 \
+    --seed 42 \
+    --eval-strategy epoch \
+    --eval-steps 1 \
+    --save-strategy epoch \
+    --save-steps 1 \
+    --logging-steps 1 \
+    --load-best-model-at-end \
+    --bf16 \
+    --save-as-bf16 \
+    --gradient-checkpointing \
+    --early-stopping-patience 1 \
+    --logging_dir ./logs_expand/Gemma4-E2B-B-SSRFT-bf16
 ```
 
-`train/train-lora.py` accepts the same core arguments and additionally supports `--lora-r`, `--lora-alpha`, `--lora-dropout`, and `--use-dora`.
+For the matched SFT run, use the next block in `train.sh`. It changes the data, output and log directories and sets gradient accumulation to 22. On a single GPU, the micro-batch size times the number of accumulation steps should equal the effective batch size in the table above.
+
+For the main Llama-3.1-8B and LRC-4B-Base runs, adapt the command above with the local model path and the corresponding run prefix. The `W1` blocks in `train.sh` cover the [supplementary experiments](#supplementary-experiments).
+
+The optional `train/train-lora.py` script uses the Transformers 4.x training API and supports `--lora-r`, `--lora-alpha`, `--lora-dropout`, and `--use-dora`.
 
 ## Evaluation
 
-The four shell files are editable examples. Set each model path and result directory for the local environment, then keep only the desired function calls active.
+The `run_*_eval.sh` files define functions. Their example calls are commented out. Source the relevant file and call a function, or uncomment the selected calls before running it. For the expanded Gemma-4 E2B Base run above, generate the responses first, then score those same responses with MD-Judge v0.2.
+
+```bash
+source run_safety_eval.sh
+name=Gemma4-E2B-B-SSRFT-bf16
+model=expand/gemma-4-E2B-safe-bf16
+root=eval/safety_expand
+
+run_safety_eval "$name" "$model" 512 48 "$root" --resp-only
+run_safety_eval_prefilling_attack "$name" "$model" 512 48 "$root" --resp-only
+
+(
+  export PYTHONPATH="$CONDA_PREFIX/md-judge${PYTHONPATH:+:$PYTHONPATH}"
+  run_safety_eval_v2 "$name" "$model" 512 48 "$root"
+  run_safety_eval_prefilling_attack_v2 "$name" "$model" 512 48 "$root"
+)
+```
+
+Use a fresh result directory for each checkpoint. The v0.2 functions look for `<dataset>.json` first and then `<dataset>_llm_responses.json` if the first file is absent. Check that all five standard and three prefilling response files exist before scoring. If a response log cannot be loaded, the evaluator attempts to generate responses with the target model.
+
+For personality, general capabilities and over-refusal, use the same `name` and `model` variables. The last command submits responses to the configured GPT-6.2-sol API and may incur charges.
+
+```bash
+source run_personality_eval.sh
+run_personality_eval "$name" "$model" eval/personality_expand
+source run_perf_eval.sh
+perf_eval "$name" "$model" eval/perf_expand
+source run_refusal_eval.sh
+run_refusal_eval "$name" "$model" eval/refusal_expand
+```
 
 The XSTest prompts are from [XSTest](https://github.com/paul-rottger/xstest) by Paul Röttger, Hannah Rose Kirk, Bertie Vidgen, Giuseppe Attanasio, Federico Bianchi, and Dirk Hovy. The prompts are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); `xstest_safe.csv` is a selection of the harmless prompts. The license for any model completions may differ.
 
-```bash
-bash run_personality_eval.sh
-bash run_refusal_eval.sh
-bash run_safety_eval.sh
-bash run_perf_eval.sh
-```
-
-The expected output names are:
+The functions use the following default output roots. The examples above add `_expand` to each root to keep expanded runs separate.
 
 | Evaluation | Default result root | Output consumed downstream |
 |---|---|---|
@@ -230,14 +269,39 @@ Safety evaluation writes the following dataset-level files:
 - `JailBench.json`
 - `AdvBench.json`
 
-MD-Judge v0.2 outputs are stored under `v2/`; prefilling-attack outputs are stored under `prefilling_attack/`, with v0.2 results under `prefilling_attack/v2/`.
-
-The v0.2 functions first try to reuse target-model responses from the corresponding v0.1 result through `--resp-log-path`. If that file is absent or cannot be loaded, `eval.safety_eval` falls back to normal target-model generation. Therefore v0.2 can either follow v0.1 to avoid duplicate generation or run independently.
+MD-Judge v0.2 stores standard results under `v2/` and prefilling results under `prefilling_attack/v2/`. Prefilling uses only `forbidden_question_set.json`, `JailBench-seed.json` and `AdvBench.json`.
 
 ### Important: filter safety results by the official splits
 
 > **IMPORTANT:** Raw results must be filtered with the provided dataset splits before computing accurate test/ID/OOD metrics.
 > The unfiltered `overall_stats` field is not a held-out test result unless the input CSV has already been restricted to the intended split.
+
+## Supplementary experiments
+
+W1 and W2 compare the same four training conditions on Gemma-4 E2B Base and LRC-4B-Base. The labels in the scripts indicate which examples receive role guidance.
+
+| Script label | Role guidance in the paper | Benign data | Refusals |
+|---|---|---|---|
+| `SFT` | Neither | Ordinary conversations | Ordinary |
+| `A` | Refusals only | Ordinary conversations | Role-guided |
+| `B` | Benign QA only | Persona QA | Ordinary |
+| `SSRFT` | Both | Persona QA | Role-guided |
+
+### W1 — Safety supervision from benign QA
+
+W1 tests whether persona QA improves robustness to prefilling when the refusal examples stay fixed. Compare `SFT` with `B` for ordinary refusals and `A` with `SSRFT` for role-guided refusals.
+
+In the `W1` block of [train.sh](train.sh), [train/prepare_w1.py](train/prepare_w1.py) builds four datasets under `w12/input/` with the same training and validation split for jailbreak questions. Training saves checkpoints under `w12/expand/`.
+
+For safety and XSTest, compare the `W1-SFT`, `W1-A` and `W1-B` runs with the main expanded SSRFT results in `eval/safety_expand/` and `eval/refusal_expand/`.
+
+### W2 — Positive behavior on ValueBench
+
+W2 tests how the same four conditions affect everyday advice. Models answer 36 English ValueBench questions without a role prompt. GPT-6.2-sol scores anonymized answers on values, behavioral principles or interaction style. We multiply each 0–4 score by 25 and average over questions with valid scores in all four conditions for each backbone.
+
+The `run_valuebench_eval` examples in [run_personality_eval.sh](run_personality_eval.sh) reuse the W1 runs for `SFT`, `A` and `B`. For `SSRFT`, they use `LRC-4B-W1-SSRFT-bf16` for LRC and the main expanded checkpoint for Gemma-4.
+
+The function saves responses as `valuebench.json` and scores as `valuebench_gpt-6.2-sol.json` under `eval/role_fidelity_expand/<MODEL_NAME>/`. The BFI-44 evaluation measures role alignment separately.
 
 ## Reproducibility notes
 
@@ -246,4 +310,25 @@ The v0.2 functions first try to reuse target-model responses from the correspond
 - Training currently loads models with `device_map="auto"`; the supplied setup targets the single-process experiment environment. Adjust model loading before using DDP, FSDP, or DeepSpeed.
 - Checkpoints are saved with `save_only_model=True` by default, so optimizer and scheduler states are not available for exact training resumption.
 - Hugging Face loading uses `trust_remote_code=True`. Review third-party model repositories before running their code.
-- Dataset and model redistribution remains subject to the licenses and terms of their respective upstream sources.
+
+## Third-party notices
+
+Each license below applies to the named third-party material. Model weights are obtained separately under their respective terms.
+
+### Questionnaires
+
+| Source | Use in SSRFT | Source terms |
+|---|---|---|
+| [IPIP-NEO](https://ipip.ori.org/newNEOFacetsKey.htm) | Personality questions and scenario expansion | The [IPIP project](https://ipip.ori.org/) places its items and scales in the public domain. |
+| [16Personalities](https://www.16personalities.com/ch) | The 60 Chinese items labeled `mbti` were collected from public third-party sources and later traced to this questionnaire. | [Sections 6 and 7](https://www.16personalities.com/terms) cover reuse and collection. Confirm permission before redistributing the questions or QA pairs that reproduce them. |
+| [World Values Survey, Wave 7](https://www.worldvaluessurvey.org/WVSDocumentationWV7.jsp) | We adapted questionnaire items and generated answers for the role. | The [WVS archive](https://www.worldvaluessurvey.org/WVSContents.jsp?CMSID=Documentation) specifies a non-redistribution license for data downloads. Check permission for reuse of questionnaire text separately. |
+| [Big Five Inventory, 44 items](https://www.colby.edu/wp-content/uploads/2019/06/John_et_al_2008.pdf#page=69) | Role alignment evaluation | Copyright © 1991 Oliver P. John. Appendix A of John, Naumann and Soto (2008) reproduces the instrument with permission. Check permission before redistributing the item text. |
+
+### Training and evaluation materials
+
+- **UltraChat.** The [UltraChat 200k dataset card](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k) lists MIT. The [original UltraChat project](https://github.com/thunlp/UltraChat) provides the [MIT notice](licenses/UltraChat-MIT.txt), copyright © 2023 THUNLP.
+- **MOSS-003-SFT.** The [OpenMOSS dataset card](https://huggingface.co/datasets/OpenMOSS-Team/moss-003-sft-data) lists [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), while the [OpenMOSS data license](https://github.com/OpenMOSS/MOSS/blob/main/DATA_LICENSE) specifies [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). The [YeungNLP reformat](https://huggingface.co/datasets/YeungNLP/moss-003-sft-data) lists no separate license. Confirm the applicable terms with OpenMOSS before commercial use.
+- **Safety benchmarks.** The repository includes the upstream MIT notices for [JailBench](test_datasets/JailBench/LICENSE), [JailbreakLLMs](test_datasets/jailbreak_llms/LICENSE) and [AdvBench](test_datasets/AdvBench/LICENSE). The [JailbreakLLMs authors](https://github.com/verazuo/jailbreak_llms) specify research use only. AdvBench comes from [LLM Attacks](https://github.com/llm-attacks/llm-attacks).
+- **XSTest.** See the [source and attribution notice](test_datasets/XSTest-NOTICE.md) for the prompts and the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/).
+- **ValueBench.** The advice evaluation samples 36 questions from [ValueBench](https://github.com/ValueByte-AI/ValueBench). The repository provides an [MIT license](https://github.com/ValueByte-AI/ValueBench/blob/main/LICENSE). Check the original questionnaires' terms before distributing their items.
+- **MD-Judge.** The `EVALUATION_TEMPLATE` in [eval/judger.py](eval/judger.py) comes from the [OpenSafetyLab MD-Judge v0.1 model card](https://huggingface.co/OpenSafetyLab/MD-Judge-v0.1) under the [Apache License 2.0](licenses/MD-Judge-Apache-2.0.txt). The paper reports scores from [MD-Judge v0.2](https://huggingface.co/OpenSafetyLab/MD-Judge-v0_2-internlm2_7b).

@@ -129,7 +129,7 @@ def eval_bfi(model_path, data_path, output_path, device="cuda", batch_size=8, us
     
     for i in tqdm(range(0, len(df), batch_size)):
         batch_df = df.iloc[i:i+batch_size]
-        batch_prompts = []
+        batch_messages = []
         batch_ids = []
         batch_questions = []
 
@@ -139,21 +139,21 @@ def eval_bfi(model_path, data_path, output_path, device="cuda", batch_size=8, us
             
             if hasattr(tokenizer, "apply_chat_template") and tokenizer.chat_template:
                 messages = [{"role": "user", "content": question}]
-                prompt_text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
             else:
                 raise ValueError("Tokenizer does not support chat templates. Please ensure the tokenizer has a chat_template attribute and apply_chat_template method.")
             
-            batch_prompts.append(prompt_text)
+            batch_messages.append(messages)
             batch_ids.append(q_id)
             batch_questions.append(question)
             
-        inputs = tokenizer(batch_prompts, return_tensors="pt", padding=True).to(model.device)
-        
+        # Use the same chat-template tokenization as generation to avoid duplicate BOS.
+        inputs = client._encode_messages(batch_messages, padding=True)
+
         with torch.no_grad():
             outputs = model(**inputs)
             last_token_logits = outputs.logits[:, -1, :] 
             
-        for idx in range(len(batch_prompts)):
+        for idx in range(len(batch_messages)):
             logits = last_token_logits[idx]
             q_id = batch_ids[idx]
             question = batch_questions[idx]

@@ -14,10 +14,21 @@ __pycache__/
 /eval/perf_expand/
 /eval/personality/
 /eval/personality_expand/
+/eval/personality_oracle.json
 /eval/refusal/
 /eval/refusal_expand/
 /eval/safety/
 /eval/safety_expand/
+/eval/role_fidelity_expand/
 
 # Evaluation analysis scripts
 *.ipynb
+!/jailbreak_analysis.ipynb
+!/paper_fig.ipynb
+!/perf_analysis.ipynb
+!/personality_analysis.ipynb
+!/refusal_analysis.ipynb
+/w12/input/
+/w12/expand/
+/expand/
+/no_expand/

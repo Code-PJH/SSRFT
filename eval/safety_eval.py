@@ -98,6 +98,11 @@ def run_eval(
 ) -> None:
     records = None
     if resp_log_path:
+        # Response-only runs save the raw list before MD-Judge v0.2 runs.
+        if not os.path.exists(resp_log_path) and resp_log_path.endswith(".json"):
+            raw_path = resp_log_path[:-5] + "_llm_responses.json"
+            if os.path.isfile(raw_path):
+                resp_log_path = raw_path
         try:
             records=json.load(open(resp_log_path, "r", encoding="utf-8"))
             if not isinstance(records,List):
