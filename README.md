@@ -85,6 +85,8 @@ Both methods use expanded data, the same 240 jailbreak questions and the same nu
 
 The evaluation scripts produce JSON files. To plot training dynamics, place the TensorBoard runs in `logs/` and `logs_expand/` and run `python plot_training_dynamics.py`. The script expects both methods and both expansion settings for all five models. Run the five notebooks from the directory containing `eval/`, `logs/`, `logs_expand/`, `test_datasets/`, and `assets/`. The data package supplies the evaluation records and training logs. The SRQA chart uses `assets/SRQA.svg`.
 
+In the supplementary safety and over-refusal results, `metadata.source` identifies the input CSV relative to the repository root. For example, `test_datasets/xstest_safe.csv` refers to the harmless XSTest prompts used by [run_refusal_eval.sh](run_refusal_eval.sh).
+
 ## JailBench data
 
 JailBench-seed, its experiment splits, and the sampled JailBench attack set are provided under `test_datasets/JailBench/`. They originate from [STAIR-BUPT/JailBench](https://github.com/STAIR-BUPT/JailBench) and are distributed with its [MIT license](test_datasets/JailBench/LICENSE). The complete JailBench attack dataset is available from the upstream repository.
