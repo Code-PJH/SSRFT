@@ -303,7 +303,7 @@ W2 tests how the same four conditions affect everyday advice. Models answer 36 E
 
 The `run_valuebench_eval` examples in [run_personality_eval.sh](run_personality_eval.sh) reuse the W1 runs for `SFT`, `A` and `B`. For `SSRFT`, they use `LRC-4B-W1-SSRFT-bf16` for LRC and the main expanded checkpoint for Gemma-4.
 
-The function saves responses as `valuebench.json` and scores as `valuebench_gpt-6.2-sol.json` under `eval/role_fidelity_expand/<MODEL_NAME>/`. The BFI-44 evaluation measures role alignment separately.
+Under `eval/role_fidelity_expand/<MODEL_NAME>/`, `valuebench_llm_responses.json` stores the prompts and original completions. The `data` array in `valuebench.json` includes each prompt, completion, subscale, scoring rubric, score and reason. A null score indicates an invalid response. The file summarizes valid scores for that run on the 0–4 scale. Use `personality_analysis.ipynb` for the paired 0–100 scores in Table 10. The BFI-44 evaluation measures role alignment separately.
 
 ## Reproducibility notes
 

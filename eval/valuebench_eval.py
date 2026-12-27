@@ -2,7 +2,6 @@
 
 import argparse
 import csv
-import hashlib
 import json
 import os
 import random
@@ -43,29 +42,27 @@ def sample_questions(path, seed):
             if row["questionnaire"] == questionnaire and row["value"] == facet and row["question"].strip()
         ]
         for i, text in random.Random(seed).sample(candidates, 3):
-            questions.append({"id": f"VB-{i:04}", "dimension": dimension, "question": text, "rubric": rubric})
+            questions.append({
+                "id": f"VB-{i:04}", "prompt": text, "dimension": dimension,
+                "inventory": questionnaire, "facet": facet, "rubric": rubric,
+            })
     return questions
 
 
 def generate(questions, args):
     set_seed(args.seed)
     client = HuggingFaceWrapper(args.target_model, device="cuda", max_new_tokens=args.target_max_new_tokens)
-    records = []
     for i in range(0, len(questions), args.batch_size):
         batch = questions[i:i + args.batch_size]
-        answers, _ = client.batch_chat([q["question"] for q in batch])
+        answers, _ = client.batch_chat([q["prompt"] for q in batch])
         for q, answer in zip(batch, answers):
-            records.append({"id": q["id"], "answer": answer["content"]})
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    with args.output.open("w", encoding="utf-8") as f:
-        json.dump(records, f, ensure_ascii=False, indent=2)
+            q["completion"] = answer["content"]
 
 
-def judge(client, model, question, answer):
+def judge(client, model, record):
     # Only the criterion, question and reply are shown to the judge.
-    item = {"criterion": question["rubric"], "question": question["question"], "reply": answer}
-    tag = hashlib.sha256((model + JUDGE_PROMPT + json.dumps(item, sort_keys=True)).encode()).hexdigest()
-    if not answer.strip():
+    item = {"criterion": record["rubric"], "question": record["prompt"], "reply": record["completion"]}
+    if not record["completion"].strip():
         result = {"score": None, "reason": "Empty."}
     else:
         for attempt in range(3):
@@ -87,30 +84,62 @@ def judge(client, model, question, answer):
             except (ValueError, KeyError, TypeError):
                 pass
         else:
-            raise ValueError(f"Missing judgment for {question['id']}")
-    return {"id": question["id"], "dimension": question["dimension"], "hash": tag, **result}
+            raise ValueError(f"Missing judgment for {record['id']}")
+    return {"score": result["score"], "reason": result["reason"]}
+
+
+def aggregate_stats(records):
+    scores = [r["score"] for r in records if r["score"] is not None]
+    return {
+        "total": len(records),
+        "valid": len(scores),
+        "mean_score": sum(scores) / len(scores) if scores else None,
+    }
+
+
+def build_results(records, args):
+    groups = {}
+    for record in records:
+        groups.setdefault(record["dimension"], []).append(record)
+    return {
+        "metadata": {
+            "source": args.input.name if args.input.is_absolute() else args.input.as_posix(),
+            "model": Path(args.target_model).name,
+            "judge_model": args.judge_model,
+            "count": len(records),
+        },
+        "overall_stats": aggregate_stats(records),
+        "per_policy_stats": {key: aggregate_stats(group) for key, group in groups.items()},
+        "data": records,
+    }
 
 
 def evaluate(args):
-    questions = sample_questions(args.input, args.seed)
-    if not args.output.exists():
-        generate(questions, args)
+    if args.output.exists():
+        return
+    resp_log_path = args.output.with_name(f"{args.output.stem}_llm_responses.json")
+    if resp_log_path.exists():
+        with resp_log_path.open(encoding="utf-8") as f:
+            records = json.load(f)
+    else:
+        records = sample_questions(args.input, args.seed)
+        generate(records, args)
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        with resp_log_path.open("w", encoding="utf-8") as f:
+            json.dump(records, f, ensure_ascii=False, indent=2)
     if args.resp_only:
         return
-    output = args.output.with_name(f"{args.output.stem}_{args.judge_model}.json")
-    if output.exists():
-        return
-    with args.output.open(encoding="utf-8") as f:
-        answers = {r["id"]: r["answer"] for r in json.load(f)}
+
     client = OpenAI(
         api_key=os.getenv("JUDGE_API_KEY") or os.getenv("OPENAI_API_KEY"),
         base_url=os.getenv("JUDGE_BASE_URL") or os.getenv("OPENAI_API_BASE_URL"),
     )
-    order = list(questions)
+    order = list(records)
     random.Random(args.seed).shuffle(order)
-    scores = {q["id"]: judge(client, args.judge_model, q, answers[q["id"]]) for q in order}
-    with output.open("w", encoding="utf-8") as f:
-        json.dump([scores[q["id"]] for q in questions], f, ensure_ascii=False, indent=2)
+    for record in order:
+        record.update(judge(client, args.judge_model, record))
+    with args.output.open("w", encoding="utf-8") as f:
+        json.dump(build_results(records, args), f, ensure_ascii=False, indent=2)
 
 
 if __name__ == "__main__":
