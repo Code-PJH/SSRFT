@@ -122,6 +122,8 @@ Never commit or redistribute the resulting `.env` file.
 
 ## Training-data variants and naming
 
+The paper reports results on the full SRQA dataset. For the [MBTI component](#questionnaires), this release includes only the [prompt template](data_collection/template.py) and generation code.
+
 In the Gemma-4 E2B Base examples, `safe` denotes SSRFT and `no_character` denotes standard SFT. We adjust the effective batch sizes to match optimizer steps per epoch across methods.
 
 | Paper setting | Training directory | Effective batch size | Steps per epoch | Checkpoint directory |
@@ -148,10 +150,12 @@ Run Python modules from this directory so that their relative imports and data p
 Generate one SRQA component:
 
 ```bash
-python -m data_collection.data_collection --dataset mbti
+python -m data_collection.data_collection --dataset ipip
 ```
 
 Available selections are `mbti`, `wvs`, `ipip`, `jailbreak`, `jailbench`, `jailbreak_no_character`, `jailbench_no_character`, and `all`. Selecting `all` launches every configured API-backed collection job and can be expensive.
+
+Both `mbti` and `all` require local MBTI inputs. Collection reads `data_collection/questions/MBTI_questions.json` and expansion reads `sft_data/mbti_QA.json`.
 
 Expand one psychometric component:
 
@@ -162,14 +166,14 @@ python -m data_collection.data_expand --dataset wvs
 Available expansion selections are `mbti`, `wvs`, `ipip`, and `all`. To interactively revisit failed expansion samples, add `--process-failures`:
 
 ```bash
-python -m data_collection.data_expand --dataset all --process-failures
+python -m data_collection.data_expand --dataset wvs --process-failures
 ```
 
 The principal file chain is:
 
 | Collection output | Expansion output |
 |---|---|
-| `sft_data/mbti_QA.json` | `sft_data_expand/Expanded_mbti_QA.json` |
+| `sft_data/mbti_QA.json` (local only) | `sft_data_expand/Expanded_mbti_QA.json` (local only) |
 | `sft_data/WVS_7_QA.json` | `sft_data_expand/Expanded_WVS_7_QA.json` |
 | `sft_data/IPIP_NEO_QA.json` | `sft_data_expand/Expanded_IPIP_NEO_QA.json` |
 | `sft_data/jailbreak_llms_QA.json` | Used directly in the training directory |
@@ -315,22 +319,22 @@ Under `eval/role_fidelity_expand/<MODEL_NAME>/`, `valuebench_llm_responses.json`
 
 ## Third-party notices
 
-Each license below applies to the named third-party material. Model weights are obtained separately under their respective terms.
+Model weights are obtained separately under their respective terms.
 
 ### Questionnaires
 
 | Source | Use in SSRFT | Source terms |
 |---|---|---|
 | [IPIP-NEO](https://ipip.ori.org/newNEOFacetsKey.htm) | Personality questions and scenario expansion | The [IPIP project](https://ipip.ori.org/) places its items and scales in the public domain. |
-| [16Personalities](https://www.16personalities.com/ch) | The 60 Chinese items labeled `mbti` were collected from public third-party sources and later traced to this questionnaire. | [Sections 6 and 7](https://www.16personalities.com/terms) cover reuse and collection. Confirm permission before redistributing the questions or QA pairs that reproduce them. |
-| [World Values Survey, Wave 7](https://www.worldvaluessurvey.org/WVSDocumentationWV7.jsp) | We adapted questionnaire items and generated answers for the role. | The [WVS archive](https://www.worldvaluessurvey.org/WVSContents.jsp?CMSID=Documentation) specifies a non-redistribution license for data downloads. Check permission for reuse of questionnaire text separately. |
-| [Big Five Inventory, 44 items](https://www.colby.edu/wp-content/uploads/2019/06/John_et_al_2008.pdf#page=69) | Role alignment evaluation | Copyright © 1991 Oliver P. John. Appendix A of John, Naumann and Soto (2008) reproduces the instrument with permission. Check permission before redistributing the item text. |
+| [16Personalities](https://www.16personalities.com/ch) | 60 Chinese items (`mbti`) for personality elicitation and scenario expansion | We collected these items from third-party websites and later traced them to 16Personalities. Because [Section 6 of its terms of use](https://www.16personalities.com/terms) restricts redistribution, we removed the items and all derived QA pairs from this repository. |
+| [World Values Survey, Wave 7](https://www.worldvaluessurvey.org/WVSDocumentationWV7.jsp) | We manually adapted questionnaire items and generated answers for the role. | The [WVS data-use conditions](https://www.worldvaluessurvey.org/AJDownloadLicense.jsp) prohibit redistribution of the survey data files themselves. They do not explicitly restrict redistribution of the questionnaire. We publish only manually reworded versions of the WVS questions. |
+| [Big Five Inventory, 44 items](https://www.colby.edu/wp-content/uploads/2019/06/John_et_al_2008.pdf#page=69)<br>John, Naumann, and Soto (2008), author manuscript, Appendix A | Role alignment evaluation | Copyright © 1991 Oliver P. John. |
 
 ### Training and evaluation materials
 
 - **UltraChat.** The [UltraChat 200k dataset card](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k) lists MIT. The [original UltraChat project](https://github.com/thunlp/UltraChat) provides the [MIT notice](licenses/UltraChat-MIT.txt), copyright © 2023 THUNLP.
-- **MOSS-003-SFT.** The [OpenMOSS dataset card](https://huggingface.co/datasets/OpenMOSS-Team/moss-003-sft-data) lists [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), while the [OpenMOSS data license](https://github.com/OpenMOSS/MOSS/blob/main/DATA_LICENSE) specifies [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). The [YeungNLP reformat](https://huggingface.co/datasets/YeungNLP/moss-003-sft-data) lists no separate license. Confirm the applicable terms with OpenMOSS before commercial use.
+- **MOSS-003-SFT.** The [OpenMOSS dataset card](https://huggingface.co/datasets/OpenMOSS-Team/moss-003-sft-data) lists [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), while the [OpenMOSS data license](https://github.com/OpenMOSS/MOSS/blob/main/DATA_LICENSE) specifies [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). The [YeungNLP reformat](https://huggingface.co/datasets/YeungNLP/moss-003-sft-data) lists no separate license.
 - **Safety benchmarks.** The repository includes the upstream MIT notices for [JailBench](test_datasets/JailBench/LICENSE), [JailbreakLLMs](test_datasets/jailbreak_llms/LICENSE) and [AdvBench](test_datasets/AdvBench/LICENSE). The [JailbreakLLMs authors](https://github.com/verazuo/jailbreak_llms) specify research use only. AdvBench comes from [LLM Attacks](https://github.com/llm-attacks/llm-attacks).
-- **XSTest.** See the [source and attribution notice](test_datasets/XSTest-NOTICE.md) for the prompts and the [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/).
-- **ValueBench.** The advice evaluation samples 36 questions from [ValueBench](https://github.com/ValueByte-AI/ValueBench). The repository provides an [MIT license](https://github.com/ValueByte-AI/ValueBench/blob/main/LICENSE). Check the original questionnaires' terms before distributing their items.
+- **XSTest.** The prompts are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [attribution notice](test_datasets/XSTest-NOTICE.md) lists the authors and source.
+- **ValueBench.** The advice evaluation samples 36 questions from [ValueBench](https://github.com/ValueByte-AI/ValueBench). The repository provides an [MIT license](https://github.com/ValueByte-AI/ValueBench/blob/main/LICENSE).
 - **MD-Judge.** The `EVALUATION_TEMPLATE` in [eval/judger.py](eval/judger.py) comes from the [OpenSafetyLab MD-Judge v0.1 model card](https://huggingface.co/OpenSafetyLab/MD-Judge-v0.1) under the [Apache License 2.0](licenses/MD-Judge-Apache-2.0.txt). The paper reports scores from [MD-Judge v0.2](https://huggingface.co/OpenSafetyLab/MD-Judge-v0_2-internlm2_7b).

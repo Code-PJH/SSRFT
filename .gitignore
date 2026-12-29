@@ -9,6 +9,13 @@ __pycache__/
 /logs*/
 /figures/
 
+# Local MBTI questions and derived QA pairs
+/data_collection/questions/MBTI_questions.json
+/sft_data/mbti_QA.json
+/sft_data_expand/mbti_QA.json
+/sft_data_expand/Expanded_mbti_QA.json
+/sft_data_expand/failed_Expanded_mbti_QA.json
+
 # Evaluation outputs (keep eval/*.py source files tracked)
 /eval/perf/
 /eval/perf_expand/
